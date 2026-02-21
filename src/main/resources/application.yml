@@ -1,0 +1,36 @@
+spring:
+  profiles:
+    active: dev
+  application:
+    name: quiipi
+  
+  jackson:
+    serialization:
+      fail-on-empty-beans: false
+    deserialization:
+      fail-on-unknown-properties: false
+
+server:
+  port: 8080
+  servlet:
+    context-path: /api
+
+jwt:
+  secret: ${JWT_SECRET:mySecretKeyForJWTTokenGenerationAndValidation2024}
+  expiration: 86400000 # 24 hours in milliseconds
+  refresh-expiration: 604800000 # 7 days
+
+logging:
+  level:
+    com.quiipi: DEBUG
+    org.springframework.security: INFO
+    org.hibernate.SQL: DEBUG
+    org.hibernate.type.descriptor.sql.BasicBinder: TRACE
+
+app:
+  encryption:
+    secret: ${ENCRYPTION_SECRET:myEncryptionSecretKeyForSensitiveData2024}
+  scheduler:
+    expiry-check: "0 0 8 * * *" # 8 AM daily
+    deadline-check: "0 0 9 * * *" # 9 AM daily
+    overdue-check: "0 0 10 * * *" # 10 AM daily

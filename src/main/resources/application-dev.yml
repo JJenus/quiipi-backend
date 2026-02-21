@@ -1,0 +1,116 @@
+spring:
+  config:
+    activate:
+      on-profile: dev
+
+  datasource:
+    url: jdbc:h2:file:./data/quiipidb;DB_CLOSE_DELAY=-1;MODE=PostgreSQL
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+      settings:
+        web-allow-others: true
+
+  jpa:
+    database-platform: org.hibernate.dialect.H2Dialect
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: false
+        globally_quoted_identifiers: true
+        hibernate.show_sql: false
+        use_sql_comments: false
+
+  security:
+    debug: false   # Turn off once verified
+
+server:
+  port: 8080
+  error:
+    include-message: always
+    include-binding-errors: always
+
+jwt:
+  secret: ${JWT_SECRET:mySuperSecretKeyForJWTTokenGeneration2024WithExtraLengthAndSecurity}
+  expiration: 86400000
+  refresh-expiration: 604800000
+
+
+# -------------------------
+# LOGBOOK 4 CONFIG
+# -------------------------
+logbook:
+  format:
+    style: json
+  include:
+    - /**
+  exclude:
+    - /actuator/**
+    - /h2-console/**
+    - /swagger-ui/**
+    - /v3/api-docs/**
+  write:
+    max-body-size: 10000
+  obfuscate:
+    headers:
+      - Authorization
+      - X-API-Key
+      - Cookie
+    parameters:
+      - password
+      - token
+      - access_token
+      - refresh_token
+      - secret
+      - api_key
+      - credit_card
+      - cvv
+  body-filters:
+    - type: json
+      fields:
+        - password
+        - accessToken
+        - refreshToken
+        - token
+
+logging:
+  level:
+    com.quiipi: DEBUG
+    org.springframework.security: INFO
+
+    org.hibernate.SQL: OFF
+    org.hibernate.type.descriptor.sql.BasicBinder: OFF
+
+    # Logbook internal processing
+    org.zalando.logbook: TRACE
+
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} - %msg%n"
+
+
+app:
+  encryption:
+    secret: ${ENCRYPTION_SECRET:myEncryptionKeyForSensitiveData2024}
+
+  scheduler:
+    expiry-check: "0 0 8 * * *"
+    deadline-check: "0 0 9 * * *"
+    overdue-check: "0 0 10 * * *"
+
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+
+  endpoint:
+    health:
+      show-details: always
