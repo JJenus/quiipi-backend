@@ -263,113 +263,162 @@ public class InvoiceService {
     }
     
     /**
- * Get all invoices for a specific project
- */
-@Transactional(readOnly = true)
-public List<InvoiceResponse> getInvoicesByProject(String projectId) {
-    String userId = SecurityUtils.getCurrentUserId();
-    log.info("Getting invoices for project: {}", projectId);
-    
-    // Verify project ownership
-    Project project = projectRepository.findById(projectId)
-            .orElseThrow(() -> new ResourceNotFoundException("Project not found with id: " + projectId));
-    
-    if (!project.getUserId().equals(userId)) {
-        throw new UnauthorizedException("You don't have permission to access this project");
+     * Get all invoices for a specific project
+     */
+    @Transactional(readOnly = true)
+    public List<InvoiceResponse> getInvoicesByProject(String projectId) {
+        String userId = SecurityUtils.getCurrentUserId();
+        log.info("Getting invoices for project: {}", projectId);
+        
+        // Verify project ownership
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new ResourceNotFoundException("Project not found with id: " + projectId));
+        
+        if (!project.getUserId().equals(userId)) {
+            throw new UnauthorizedException("You don't have permission to access this project");
+        }
+        
+        List<Invoice> invoices = invoiceRepository.findByUserIdAndProjectId(userId, projectId);
+        
+        log.debug("Found {} invoices for project: {}", invoices.size(), projectId);
+        
+        return invoices.stream()
+                .map(this::getInvoiceResponse)
+                .collect(Collectors.toList());
     }
     
-    List<Invoice> invoices = invoiceRepository.findByUserIdAndProjectId(userId, projectId);
-    
-    log.debug("Found {} invoices for project: {}", invoices.size(), projectId);
-    
-    return invoices.stream()
-            .map(this::getInvoiceResponse)
-            .collect(Collectors.toList());
-}
-
-/**
- * Get invoices for a project with status filter
- */
-@Transactional(readOnly = true)
-public List<InvoiceResponse> getInvoicesByProjectAndStatus(String projectId, InvoiceStatus status) {
-    String userId = SecurityUtils.getCurrentUserId();
-    log.info("Getting invoices for project: {} with status: {}", projectId, status);
-    
-    // Verify project ownership
-    Project project = projectRepository.findById(projectId)
-            .orElseThrow(() -> new ResourceNotFoundException("Project not found with id: " + projectId));
-    
-    if (!project.getUserId().equals(userId)) {
-        throw new UnauthorizedException("You don't have permission to access this project");
+    /**
+     * Get invoices for a project with status filter
+     */
+    @Transactional(readOnly = true)
+    public List<InvoiceResponse> getInvoicesByProjectAndStatus(String projectId, InvoiceStatus status) {
+        String userId = SecurityUtils.getCurrentUserId();
+        log.info("Getting invoices for project: {} with status: {}", projectId, status);
+        
+        // Verify project ownership
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new ResourceNotFoundException("Project not found with id: " + projectId));
+        
+        if (!project.getUserId().equals(userId)) {
+            throw new UnauthorizedException("You don't have permission to access this project");
+        }
+        
+        List<Invoice> invoices = invoiceRepository.findByUserIdAndProjectId(userId, projectId)
+                .stream()
+                .filter(invoice -> status == null || invoice.getStatus() == status)
+                .collect(Collectors.toList());
+        
+        return invoices.stream()
+                .map(this::getInvoiceResponse)
+                .collect(Collectors.toList());
     }
     
-    List<Invoice> invoices = invoiceRepository.findByUserIdAndProjectId(userId, projectId)
-            .stream()
-            .filter(invoice -> status == null || invoice.getStatus() == status)
-            .collect(Collectors.toList());
-    
-    return invoices.stream()
-            .map(this::getInvoiceResponse)
-            .collect(Collectors.toList());
-}
-
-/**
- * Get invoice summary for a project (counts and totals)
- */
-@Transactional(readOnly = true)
-public ProjectInvoiceSummary getProjectInvoiceSummary(String projectId) {
-    String userId = SecurityUtils.getCurrentUserId();
-    log.info("Getting invoice summary for project: {}", projectId);
-    
-    // Verify project ownership
-    Project project = projectRepository.findById(projectId)
-            .orElseThrow(() -> new ResourceNotFoundException("Project not found with id: " + projectId));
-    
-    if (!project.getUserId().equals(userId)) {
-        throw new UnauthorizedException("You don't have permission to access this project");
+    /**
+     * Get invoice summary for a project (counts and totals)
+     */
+    @Transactional(readOnly = true)
+    public ProjectInvoiceSummary getProjectInvoiceSummary(String projectId) {
+        String userId = SecurityUtils.getCurrentUserId();
+        log.info("Getting invoice summary for project: {}", projectId);
+        
+        // Verify project ownership
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new ResourceNotFoundException("Project not found with id: " + projectId));
+        
+        if (!project.getUserId().equals(userId)) {
+            throw new UnauthorizedException("You don't have permission to access this project");
+        }
+        
+        List<Invoice> invoices = invoiceRepository.findByUserIdAndProjectId(userId, projectId);
+        
+        ProjectInvoiceSummary summary = new ProjectInvoiceSummary();
+        summary.setProjectId(projectId);
+        summary.setProjectName(project.getName());
+        summary.setTotalInvoices(invoices.size());
+        
+        // Calculate totals by status
+        BigDecimal totalInvoiced = BigDecimal.ZERO;
+        BigDecimal totalPaid = BigDecimal.ZERO;
+        BigDecimal totalPending = BigDecimal.ZERO;
+        
+        for (Invoice invoice : invoices) {
+            totalInvoiced = totalInvoiced.add(invoice.getTotalAmount() != null ? invoice.getTotalAmount() : BigDecimal.ZERO);
+            totalPaid = totalPaid.add(invoice.getAmountPaid() != null ? invoice.getAmountPaid() : BigDecimal.ZERO);
+            totalPending = totalPending.add(invoice.getPendingBalance() != null ? invoice.getPendingBalance() : BigDecimal.ZERO);
+        }
+        
+        summary.setTotalInvoiced(totalInvoiced);
+        summary.setTotalPaid(totalPaid);
+        summary.setTotalPending(totalPending);
+        
+        // Count by status
+        summary.setDraftCount(countByStatus(invoices, InvoiceStatus.DRAFT));
+        summary.setSentCount(countByStatus(invoices, InvoiceStatus.SENT));
+        summary.setPartiallyPaidCount(countByStatus(invoices, InvoiceStatus.PARTIALLY_PAID));
+        summary.setPaidCount(countByStatus(invoices, InvoiceStatus.PAID));
+        summary.setOverdueCount(countByStatus(invoices, InvoiceStatus.OVERDUE));
+        summary.setCancelledCount(countByStatus(invoices, InvoiceStatus.CANCELLED));
+        
+        return summary;
     }
     
-    List<Invoice> invoices = invoiceRepository.findByUserIdAndProjectId(userId, projectId);
-    
-    ProjectInvoiceSummary summary = new ProjectInvoiceSummary();
-    summary.setProjectId(projectId);
-    summary.setProjectName(project.getName());
-    summary.setTotalInvoices(invoices.size());
-    
-    // Calculate totals by status
-    BigDecimal totalInvoiced = BigDecimal.ZERO;
-    BigDecimal totalPaid = BigDecimal.ZERO;
-    BigDecimal totalPending = BigDecimal.ZERO;
-    
-    for (Invoice invoice : invoices) {
-        totalInvoiced = totalInvoiced.add(invoice.getTotalAmount() != null ? invoice.getTotalAmount() : BigDecimal.ZERO);
-        totalPaid = totalPaid.add(invoice.getAmountPaid() != null ? invoice.getAmountPaid() : BigDecimal.ZERO);
-        totalPending = totalPending.add(invoice.getPendingBalance() != null ? invoice.getPendingBalance() : BigDecimal.ZERO);
+    /**
+     * Get invoice summary for a specific client
+     */
+    @Transactional(readOnly = true)
+    public ClientInvoiceSummary getClientInvoiceSummary(String clientId) {
+        String userId = SecurityUtils.getCurrentUserId();
+        log.info("Getting invoice summary for client: {}", clientId);
+        
+        // Verify client ownership
+        Client client = clientRepository.findById(clientId)
+                .orElseThrow(() -> new ResourceNotFoundException("Client not found with id: " + clientId));
+        
+        if (!client.getUserId().equals(userId)) {
+            throw new UnauthorizedException("You don't have permission to access this client");
+        }
+        
+        List<Invoice> invoices = invoiceRepository.findByUserIdAndClientId(userId, clientId);
+        
+        ClientInvoiceSummary summary = new ClientInvoiceSummary();
+        summary.setClientId(clientId);
+        summary.setClientName(client.getCompanyName());
+        summary.setTotalInvoices(invoices.size());
+        
+        // Calculate totals
+        BigDecimal totalInvoiced = BigDecimal.ZERO;
+        BigDecimal totalPaid = BigDecimal.ZERO;
+        BigDecimal totalPending = BigDecimal.ZERO;
+        
+        for (Invoice invoice : invoices) {
+            totalInvoiced = totalInvoiced.add(invoice.getTotalAmount() != null ? invoice.getTotalAmount() : BigDecimal.ZERO);
+            totalPaid = totalPaid.add(invoice.getAmountPaid() != null ? invoice.getAmountPaid() : BigDecimal.ZERO);
+            totalPending = totalPending.add(invoice.getPendingBalance() != null ? invoice.getPendingBalance() : BigDecimal.ZERO);
+        }
+        
+        summary.setTotalInvoiced(totalInvoiced);
+        summary.setTotalPaid(totalPaid);
+        summary.setTotalPending(totalPending);
+        
+        // Count by status
+        summary.setDraftCount(countByStatus(invoices, InvoiceStatus.DRAFT));
+        summary.setSentCount(countByStatus(invoices, InvoiceStatus.SENT));
+        summary.setPartiallyPaidCount(countByStatus(invoices, InvoiceStatus.PARTIALLY_PAID));
+        summary.setPaidCount(countByStatus(invoices, InvoiceStatus.PAID));
+        summary.setOverdueCount(countByStatus(invoices, InvoiceStatus.OVERDUE));
+        summary.setCancelledCount(countByStatus(invoices, InvoiceStatus.CANCELLED));
+        
+        return summary;
     }
     
-    summary.setTotalInvoiced(totalInvoiced);
-    summary.setTotalPaid(totalPaid);
-    summary.setTotalPending(totalPending);
-    
-    // Count by status
-    summary.setDraftCount(countByStatus(invoices, InvoiceStatus.DRAFT));
-    summary.setSentCount(countByStatus(invoices, InvoiceStatus.SENT));
-    summary.setPartiallyPaidCount(countByStatus(invoices, InvoiceStatus.PARTIALLY_PAID));
-    summary.setPaidCount(countByStatus(invoices, InvoiceStatus.PAID));
-    summary.setOverdueCount(countByStatus(invoices, InvoiceStatus.OVERDUE));
-    summary.setCancelledCount(countByStatus(invoices, InvoiceStatus.CANCELLED));
-    
-    return summary;
-}
-
-/**
- * Helper method to count invoices by status
- */
-private long countByStatus(List<Invoice> invoices, InvoiceStatus status) {
-    return invoices.stream()
-            .filter(invoice -> invoice.getStatus() == status)
-            .count();
-}
+    /**
+     * Helper method to count invoices by status
+     */
+    private long countByStatus(List<Invoice> invoices, InvoiceStatus status) {
+        return invoices.stream()
+                .filter(invoice -> invoice.getStatus() == status)
+                .count();
+    }
     
     private void calculateInvoiceAmounts(Invoice invoice) {
         if (invoice.getItems() == null || invoice.getItems().isEmpty()) {
@@ -417,22 +466,22 @@ private long countByStatus(List<Invoice> invoices, InvoiceStatus status) {
     }
     
     private InvoiceResponse getInvoiceResponse(Invoice invoice) {
-    InvoiceResponse response = invoiceMapper.toResponse(invoice);
-    
-    // Debug log to verify items are being mapped
-    log.debug("Invoice response items count: {}", 
-              response.getItems() != null ? response.getItems().size() : 0);
-    
-    if (invoice.getPayments() != null) {
-        response.setPayments(
-            invoice.getPayments().stream()
-                    .map(invoiceMapper::toPaymentSummary)
-                    .collect(Collectors.toList())
-        );
+        InvoiceResponse response = invoiceMapper.toResponse(invoice);
+        
+        // Debug log to verify items are being mapped
+        log.debug("Invoice response items count: {}", 
+                  response.getItems() != null ? response.getItems().size() : 0);
+        
+        if (invoice.getPayments() != null) {
+            response.setPayments(
+                invoice.getPayments().stream()
+                        .map(invoiceMapper::toPaymentSummary)
+                        .collect(Collectors.toList())
+            );
+        }
+        
+        log.debug("Invoice Response: {}", response);
+        
+        return response;
     }
-    
-    log.debug("Invoice Response: {}", response);
-    
-    return response;
-}
 }

@@ -1,7 +1,9 @@
 package com.quiipi.controller;
 
 import com.quiipi.dto.*;
+import com.quiipi.entity.enums.InvoiceStatus;
 import com.quiipi.service.ClientService;
+import com.quiipi.service.InvoiceService;
 import com.quiipi.service.ProjectService;
 import com.quiipi.service.SubscriptionService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -23,6 +25,7 @@ public class ClientController {
     private final ClientService clientService;
     private final ProjectService projectService;
     private final SubscriptionService subscriptionService;
+    private final InvoiceService invoiceService;
     
     @GetMapping
     @Operation(summary = "Get all clients", description = "Returns a list of all clients with optional filters")
@@ -76,5 +79,28 @@ public class ClientController {
     @Operation(summary = "Get client financial summary", description = "Returns financial summary for a specific client")
     public ResponseEntity<ClientFinancialSummary> getClientFinancialSummary(@PathVariable String id) {
         return ResponseEntity.ok(clientService.getClientFinancialSummary(id));
+    }
+    
+    /**
+     * Get all invoices for a specific client
+     */
+    @GetMapping("/{clientId}/invoices")
+    @Operation(summary = "Get client invoices", description = "Returns all invoices for a specific client with optional status filter")
+    public ResponseEntity<List<InvoiceResponse>> getClientInvoices(
+            @PathVariable String clientId,
+            @RequestParam(required = false) InvoiceStatus status) {
+        return ResponseEntity.ok(invoiceService.getAllInvoices(
+            status != null ? status.name() : null, 
+            clientId
+        ));
+    }
+    
+    /**
+     * Get invoice summary for a specific client
+     */
+    @GetMapping("/{clientId}/invoices/summary")
+    @Operation(summary = "Get client invoice summary", description = "Returns invoice summary statistics for a specific client")
+    public ResponseEntity<ClientInvoiceSummary> getClientInvoiceSummary(@PathVariable String clientId) {
+        return ResponseEntity.ok(invoiceService.getClientInvoiceSummary(clientId));
     }
 }
